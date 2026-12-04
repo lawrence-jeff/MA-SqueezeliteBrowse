@@ -409,7 +409,7 @@ def favorites_menu(ctx: Ctx) -> None:
         ctx.add(check_icon(ctx.rpc.base_url, row.get("icon")), prefix=f"'{row.get('text')}': ")
 
 
-@case("E2E-16", "The home menu has Now Playing and My Music, with the presets first in My Music", "Home & navigation")
+@case("E2E-16", "The home menu has Now Playing and My Music, with the presets in a Presets entry at its end", "Home & navigation")
 def home_menu(ctx: Ctx) -> None:
     rows = ctx.rpc.call("menu", 0, 100).get("item_loop", [])
     by_id = {r.get("id"): r for r in rows}
@@ -420,16 +420,18 @@ def home_menu(ctx: Ctx) -> None:
         bool(now_playing) and now_playing.get("nextWindow") == "nowPlaying",
     )
     ctx.check("My Music present", "myMusic" in by_id)
-    mine = [r for r in rows if r.get("node") == "myMusic" and not str(r.get("id", "")).startswith("preset_")]
+    mine = [r for r in rows if r.get("node") == "myMusic" and r.get("id") != "myMusicPresets"]
     presets = [r for r in rows if str(r.get("id", "")).startswith("preset_")]
     if not presets:
         ctx.skip("presets", "none configured for this player")
         return
-    ctx.check("presets are in My Music", all(p.get("node") == "myMusic" for p in presets))
+    node = by_id.get("myMusicPresets")
+    ctx.check("a Presets entry in My Music", bool(node) and node.get("node") == "myMusic")
+    ctx.check("presets are in the Presets entry", all(p.get("node") == "myMusicPresets" for p in presets))
     ctx.check(
-        "presets list before every other My Music entry",
-        max(p.get("weight", 0) for p in presets) < min(m.get("weight", 0) for m in mine),
-        f"presets {[p.get('weight') for p in presets]}, ours {sorted(m.get('weight', 0) for m in mine)[:3]}",
+        "the Presets entry lists after every other My Music entry",
+        bool(node) and node.get("weight", 0) > max(m.get("weight", 0) for m in mine),
+        f"Presets {node and node.get('weight')}, ours {sorted(m.get('weight', 0) for m in mine)[-3:]}",
     )
     for preset in presets:
         ctx.add(check_icon(ctx.rpc.base_url, preset.get("icon")), prefix=f"preset '{preset.get('text')}': ")
@@ -971,7 +973,7 @@ def _ha_extras_enabled(ctx: Ctx) -> None:
     if entry is None:
         ctx.skip("HA Extras", "not listed: Music Assistant has no Home Assistant plugin set up")
         return
-    ctx.check("the entry sits under Settings", entry.get("node") == "settings")
+    ctx.check("the entry is an app, listed under My Apps", entry.get("isApp") == 1 and entry.get("node") == "home")
     panels = ctx.rpc.call("haextras", "items", 0, 100).get("item_loop", [])
     ctx.check(
         "the five panels are listed",

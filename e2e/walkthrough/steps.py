@@ -75,7 +75,7 @@ STEPS: tuple[Step, ...] = (
     Step(
         "My Music",
         ("My Music",),
-        "The preset entries come from the player's settings in Music Assistant (favorited playlists and radio stations).",
+        "The Presets entry at the end lists the player's presets, from its settings in Music Assistant or saved by holding a preset button.",
         expect="Artists",
     ),
     Step("My Music - Favorites", ("My Music", "Favorites"), "All Favorites, then one entry per type."),

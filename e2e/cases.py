@@ -24,6 +24,8 @@ MENU_ROWS = [
     "Play Now (replace queue)",
     "Play Next (replace queue)",
 ]
+# a radio station's long press: adding one replaces the queue all the same
+STATION_MENU_ROWS = ["Play Now", "Play Next"]
 
 
 @dataclass
@@ -192,29 +194,32 @@ def radio_idle(ctx: Ctx) -> None:
 
 @case(
     "E2E-05",
-    "Radio: a single tap while a track plays queues the station behind it",
+    "Radio: a single tap while a track plays replaces the queue with the station",
     "Single press > Radio (queue state: playing)",
     ("track", "radio"),
 )
 def radio_while_playing(ctx: Ctx) -> None:
+    # a station never ends, so one queued behind the track would start after everything else: a
+    # tap replaces the queue and plays it, as Music Assistant's own interface does
     track, radio = ctx.media["track"], ctx.media["radio"]
     ctx.rpc.play_control(cmd="add", **track["params"])
     ctx.verify_playing(track["name"], progress=False)
     marker = ctx.begin()
     ctx.rpc.play_control(cmd="add", **radio["params"])
     time.sleep(1.5)
-    rows = ctx.verify_queue(length=2, current=0)
+    ctx.verify_playing(radio["name"], progress=False, current=0)
+    rows = ctx.verify_queue(length=1, current=0)
     ctx.check(
-        "station is last and named",
-        len(rows) == 2 and radio["name"].lower() in rows[1]["text"].lower(),
-        rows[1]["text"].splitlines()[0] if len(rows) > 1 else "(missing)",
+        "the station replaced the track",
+        len(rows) == 1 and radio["name"].lower() in rows[0]["text"].lower(),
+        rows[0]["text"].splitlines()[0] if rows else "(missing)",
     )
     ctx.verify_clean(marker, expect_popup=True)
 
 
 @case(
     "E2E-06",
-    "Radio: three taps in a row start the first and queue the rest",
+    "Radio: three taps in a row leave the last station playing",
     "Single press > Radio x3",
     ("radio", "radio2", "radio3"),
 )
@@ -223,8 +228,8 @@ def radio_three(ctx: Ctx) -> None:
     for key in ("radio", "radio2", "radio3"):
         ctx.rpc.play_control(cmd="add", **ctx.media[key]["params"])
         time.sleep(1.0)
-    ctx.verify_playing(ctx.media["radio"]["name"], progress=False)
-    ctx.verify_queue(length=3, current=0)
+    ctx.verify_playing(ctx.media["radio3"]["name"], progress=False, current=0)
+    ctx.verify_queue(length=1, current=0)
     ctx.verify_clean(marker, expect_popup=True)
 
 
@@ -409,7 +414,7 @@ def favorites_menu(ctx: Ctx) -> None:
         ctx.add(check_icon(ctx.rpc.base_url, row.get("icon")), prefix=f"'{row.get('text')}': ")
 
 
-@case("E2E-16", "The home menu has Now Playing and My Music, with the presets first in My Music", "Home & navigation")
+@case("E2E-16", "The home menu has Now Playing and My Music, and lists no presets, as with LMS", "Home & navigation")
 def home_menu(ctx: Ctx) -> None:
     rows = ctx.rpc.call("menu", 0, 100).get("item_loop", [])
     by_id = {r.get("id"): r for r in rows}
@@ -420,19 +425,8 @@ def home_menu(ctx: Ctx) -> None:
         bool(now_playing) and now_playing.get("nextWindow") == "nowPlaying",
     )
     ctx.check("My Music present", "myMusic" in by_id)
-    mine = [r for r in rows if r.get("node") == "myMusic" and not str(r.get("id", "")).startswith("preset_")]
-    presets = [r for r in rows if str(r.get("id", "")).startswith("preset_")]
-    if not presets:
-        ctx.skip("presets", "none configured for this player")
-        return
-    ctx.check("presets are in My Music", all(p.get("node") == "myMusic" for p in presets))
-    ctx.check(
-        "presets list before every other My Music entry",
-        max(p.get("weight", 0) for p in presets) < min(m.get("weight", 0) for m in mine),
-        f"presets {[p.get('weight') for p in presets]}, ours {sorted(m.get('weight', 0) for m in mine)[:3]}",
-    )
-    for preset in presets:
-        ctx.add(check_icon(ctx.rpc.base_url, preset.get("icon")), prefix=f"preset '{preset.get('text')}': ")
+    listed = [r.get("text") for r in rows if str(r.get("id", "")).startswith("preset_") or r.get("id") == "myMusicPresets"]
+    ctx.check("no presets listed: the buttons play them", not listed, str(listed))
 
 
 @case("E2E-17", "Keyboard navigation opens each My Music list", "Home & navigation > My Music")
@@ -551,18 +545,24 @@ def _tap_track(ctx: Ctx, grid_index: int, section: str = "Tracks", name: str = "
 
 
 def _long_press_track(
-    ctx: Ctx, grid_index: int, label: str, choose: int, section: str = "Tracks", name: str = ""
+    ctx: Ctx,
+    grid_index: int,
+    label: str,
+    choose: int,
+    section: str = "Tracks",
+    name: str = "",
+    menu_rows: list[str] = MENU_ROWS,
 ) -> None:
     """Long press an item, check the menu, then pick the row at this position."""
     _to_track(ctx, grid_index, section)
-    say(f"Long pressing '{name or grid_index + 1}', then choosing '{MENU_ROWS[choose]}'")
+    say(f"Long pressing '{name or grid_index + 1}', then choosing '{menu_rows[choose]}'")
     ctx.ui.long_press()
     time.sleep(0.5)
     shot = ctx.snap(label)
     if choose:
         ctx.ui.press(*["down"] * choose, settle=0.3)
     ctx.ui.press("enter", settle=3.0)
-    ctx.check_snap(shot, label, present=tuple(MENU_ROWS))  # read after choosing, so the menu is not kept waiting
+    ctx.check_snap(shot, label, present=tuple(menu_rows))  # read after choosing, so the menu is not kept waiting
 
 
 def _open_queue(ctx: Ctx) -> None:
@@ -690,7 +690,7 @@ def build_and_manage_queue(ctx: Ctx) -> None:
 
 @case(
     "E2E-22",
-    "Radio: build a queue with taps and long presses of every kind on the device",
+    "Radio: taps and the two long-press options of a station on the device",
     "Single press > Radio, Long press > Radio",
     ("radio",),
 )
@@ -721,40 +721,24 @@ def build_radio_queue(ctx: Ctx) -> None:
         n = ctx.client_log.show_brieflys(rows)
         ctx.check(f"{label}: the client processed a popup", n >= 1, f"{n} showBriefly message(s) for '{title}'")
 
-    def observe(label: str) -> list[str]:
-        names, index, state = _queue_state(ctx)
-        current = names[index] if index is not None and index < len(names) else None
-        ctx.check(f"{label}: queue is {names}", True, f"current {index} ({current}), {state}")
-        return names
-
     act("Tap station 1 on an empty queue", lambda: _tap_track(ctx, 0, "Radio", r[0]), r[0])
     _expect_queue(ctx, "tap 1 (idle)", [r[0]], current=0)
     ctx.verify_playing(r[0], progress=False, current=0)
     ctx.check_screen("after-tap-1", absent=tuple(MENU_ROWS))
 
+    # a station replaces the queue whether it is tapped or played now: it never ends, so nothing
+    # after it would play
     act("Tap station 2 while station 1 plays", lambda: _tap_track(ctx, 1, "Radio", r[1]), r[1])
-    _expect_queue(ctx, "tap 2", [r[0], r[1]], current=0)
+    _expect_queue(ctx, "tap 2", [r[1]], current=0)
+    ctx.verify_playing(r[1], progress=False, current=0)
 
-    act("Long press station 3: Play Now (keep queue)", lambda: _long_press_track(ctx, 2, "long-press-3", 0, "Radio", r[2]), r[2])
-    time.sleep(2)
-    names, index, _ = _queue_state(ctx)
-    observe("Play Now (keep queue)")
-    ctx.check("Play Now (keep queue): the new station is playing", index is not None and names[index] == r[2], str(names))
-    ctx.check("Play Now (keep queue): the earlier stations are kept", r[0] in names and r[1] in names, str(names))
+    act("Long press station 3: Play Now", lambda: _long_press_track(ctx, 2, "long-press-3", 0, "Radio", r[2], STATION_MENU_ROWS), r[2])
+    _expect_queue(ctx, "Play Now", [r[2]], current=0)
+    ctx.verify_playing(r[2], progress=False, current=0)
 
-    act("Long press station 4: Play Now (replace queue)", lambda: _long_press_track(ctx, 3, "long-press-4", 3, "Radio", r[3]), r[3])
-    _expect_queue(ctx, "Play Now (replace queue)", [r[3]], current=0)
-    ctx.verify_playing(r[3], progress=False, current=0)
-
-    act("Long press station 1: Add to the queue", lambda: _long_press_track(ctx, 0, "long-press-5", 2, "Radio", r[0]), r[0])
-    _expect_queue(ctx, "Add to the queue", [r[3], r[0]], current=0)
-
-    act("Long press station 2: Play Next (keep queue)", lambda: _long_press_track(ctx, 1, "long-press-6", 1, "Radio", r[1]), r[1])
-    _expect_queue(ctx, "Play Next (keep queue)", [r[3], r[1], r[0]], current=0)
-
-    act("Long press station 3: Play Next (replace queue)", lambda: _long_press_track(ctx, 2, "long-press-7", 4, "Radio", r[2]), r[2])
-    time.sleep(2)
-    observe("Play Next (replace queue)")
+    act("Long press station 4: Play Next", lambda: _long_press_track(ctx, 3, "long-press-4", 1, "Radio", r[3], STATION_MENU_ROWS), r[3])
+    _expect_queue(ctx, "Play Next", [r[2], r[3]], current=0)
+    ctx.verify_playing(r[2], progress=False, current=0)
 
     names = _queue_state(ctx)[0]
     say("Opening the queue screen")
@@ -971,7 +955,7 @@ def _ha_extras_enabled(ctx: Ctx) -> None:
     if entry is None:
         ctx.skip("HA Extras", "not listed: Music Assistant has no Home Assistant plugin set up")
         return
-    ctx.check("the entry sits under Settings", entry.get("node") == "settings")
+    ctx.check("the entry is an app, listed under My Apps", entry.get("isApp") == 1 and entry.get("node") == "home")
     panels = ctx.rpc.call("haextras", "items", 0, 100).get("item_loop", [])
     ctx.check(
         "the five panels are listed",

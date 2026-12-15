@@ -79,7 +79,6 @@ def record(rpc: Rpc) -> dict[str, Any]:
         for index, track in enumerate(tracks.get("item_loop", [])[:2]):
             track_id = track["commonParams"]["track_id"]
             ask(f"trackinfo-{album_id}-{index}", "trackinfo", "items", 0, 100, "menu:1", f"track_id:{track_id}", f"play_index:{index}")
-            ask(f"playcontrol-{album_id}-{index}", *browse("mode:tracks", f"album_id:{album_id}", f"xmlbrowserPlayControl:{index}"))
     for playlist in out["mode-playlists"].get("item_loop", [])[:3]:
         playlist_id = playlist["commonParams"]["playlist_id"]
         ask(f"playlist-{playlist_id}", *browse("mode:tracks", f"playlist_id:{playlist_id}"))

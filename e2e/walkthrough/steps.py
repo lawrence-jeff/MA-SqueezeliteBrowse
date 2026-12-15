@@ -75,7 +75,7 @@ STEPS: tuple[Step, ...] = (
     Step(
         "My Music",
         ("My Music",),
-        "The preset entries come from the player's settings in Music Assistant (favorited playlists and radio stations).",
+        "The presets are not listed, as with LMS: the preset buttons play them, holding one saves the item playing, and the player settings show them.",
         expect="Artists",
     ),
     Step("My Music - Favorites", ("My Music", "Favorites"), "All Favorites, then one entry per type."),
@@ -97,7 +97,7 @@ STEPS: tuple[Step, ...] = (
     Step(
         "My Music - Albums - an album",
         ("My Music", "Albums", FIRST),
-        "Tracks of one album. Tapping a track adds it (plays it when the queue is idle); long press for Play Album from here.",
+        "Tracks of one album. Tapping a track plays the album from it; long press for every option, Play Album from here first.",
     ),
     Step(
         "Long press on an album",

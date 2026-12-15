@@ -24,7 +24,7 @@ FLAG=/data/skip_install
 SQZ_SRC=/config/ma-squeezelite-browse/server
 SQZ_DEST=/app/venv/lib/python3.14/site-packages/music_assistant/providers/squeezelite
 TRANSLATIONS_DEST=/app/venv/lib/python3.14/site-packages/music_assistant/translations
-SQZ_FILES="provider.py browselibrary.py browseuser.py applets.py alarmclock.py alarmring.py devicestatus.py player.py constants.py strings.json haextras.py"
+SQZ_FILES="provider.py browselibrary.py browseuser.py applets.py alarmclock.py alarmring.py devicestatus.py player.py constants.py sounds.py strings.json haextras.py"
 
 docker inspect $CONTAINER > /dev/null 2>&1 \
     || { echo "FAILED: $CONTAINER does not exist; start the Developer App first"; exit 1; }

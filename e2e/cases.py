@@ -277,7 +277,7 @@ def artist_add(ctx: Ctx) -> None:
 
 @case(
     "E2E-11",
-    "Long-press menus for a track, an album and an artist have the five MA rows",
+    "Long-press menus have the five MA rows for a track, album and artist, two for a station",
     "Long press > Tracks, Albums, Artists",
     ("track", "album", "artist"),
 )
@@ -286,7 +286,9 @@ def long_press_menus(ctx: Ctx) -> None:
     ctx.check("album menu", ctx.rpc.info_menu("albuminfo", **ctx.media["album"]["params"]) == MENU_ROWS)
     ctx.check("artist menu", ctx.rpc.info_menu("artistinfo", **ctx.media["artist"]["params"]) == MENU_ROWS)
     if "radio" in ctx.media:
-        ctx.check("radio menu", ctx.rpc.info_menu("trackinfo", **ctx.media["radio"]["params"]) == MENU_ROWS)
+        # a station is not a track: its menu has only the two rows LMS offers for one
+        rows = ctx.rpc.info_menu("trackinfo", **ctx.media["radio"]["params"])
+        ctx.check("radio menu", rows == STATION_MENU_ROWS, str(rows))
 
 
 @case(
